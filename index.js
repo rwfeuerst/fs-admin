@@ -1,10 +1,46 @@
 const fs = require('fs')
 const { spawn, spawnSync } = require('child_process')
 const EventEmitter = require('events')
+const path = require('path')
 const binding = require('./build/Release/fs_admin.node')
+const PluginManager = require('./lib/plugin-manager')
 const fsAdmin = module.exports
 
 fsAdmin.testMode = false
+
+// Initialize plugin system
+fsAdmin.plugins = new PluginManager()
+
+// Helper to wrap operations with plugin hooks
+async function withPluginHooks (operation, params, fn) {
+  // Execute before hooks
+  const modifiedParams = await fsAdmin.plugins.executeBeforeHooks(operation, params)
+
+  // Validate operation
+  const validation = await fsAdmin.plugins.validateOperation(operation, modifiedParams)
+  if (!validation.valid) {
+    const error = new Error(`Operation validation failed: ${validation.messages.join('; ')}`)
+    await fsAdmin.plugins.executeAfterHooks(operation, modifiedParams, error, null)
+    throw error
+  }
+
+  // Execute the actual operation
+  return new Promise((resolve, reject) => {
+    fn(modifiedParams, async (error, result) => {
+      await fsAdmin.plugins.executeAfterHooks(operation, modifiedParams, error, result)
+      if (error) reject(error)
+      else resolve(result)
+    })
+  })
+}
+
+// Helper to create plugin-aware callback wrapper
+function createPluginCallback (operation, params, originalCallback) {
+  return async (error, result) => {
+    await fsAdmin.plugins.executeAfterHooks(operation, params, error, result)
+    if (originalCallback) originalCallback(error, result)
+  }
+}
 
 switch (process.platform) {
   case 'darwin':

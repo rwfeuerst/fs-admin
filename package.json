@@ -17,7 +17,11 @@
   "keywords": [
     "file",
     "system",
-    "privileges"
+    "privileges",
+    "plugins",
+    "anthropic",
+    "ai",
+    "automation"
   ],
   "author": "Max Brunsfeld",
   "license": "MIT",
